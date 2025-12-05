@@ -1,0 +1,676 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== IDENTITY & ORG ====================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memberships     UserOrgMembership[]
+  roleAssignments UserRoleAssignment[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships      UserOrgMembership[]
+  orgUnits         OrgUnit[]
+  products         Product[]
+  markets          Market[]
+  segments         Segment[]
+  plants           Plant[]
+  priceLists       PriceList[]
+  priceAdders      PriceAdder[]
+  bundles          Bundle[]
+  priceBooks       PriceBook[]
+  releases         Release[]
+  auditLogs        AuditLog[]
+  approvals        Approval[]
+  attributes       Attribute[]
+  lifecycleConfigs LifecycleConfig[]
+
+  @@map("organizations")
+}
+
+model OrgUnit {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  name           String
+  pathLtree      String   @map("path_ltree")
+  parentId       String?  @map("parent_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       OrgUnit?     @relation("OrgUnitHierarchy", fields: [parentId], references: [id])
+  children     OrgUnit[]    @relation("OrgUnitHierarchy")
+
+  roleAssignments UserRoleAssignment[]
+  priceLists      PriceList[]
+  plants          Plant[]
+
+  @@index([pathLtree])
+  @@map("org_units")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  permissions   RolePermission[]
+  assignments   UserRoleAssignment[]
+  approvalSteps ApprovalStep[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserOrgMembership {
+  userId         String @map("user_id")
+  organizationId String @map("organization_id")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([userId, organizationId])
+  @@map("user_org_memberships")
+}
+
+model UserRoleAssignment {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  roleId    String   @map("role_id")
+  orgUnitId String   @map("org_unit_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  orgUnit OrgUnit @relation(fields: [orgUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, orgUnitId])
+  @@map("user_role_assignments")
+}
+
+// ==================== CATALOG & SEGMENTATION ====================
+
+model Product {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  sku            String
+  name           String
+  uom            String   @default("EA")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  priceItems      PriceItem[]
+  parts           ProductPart[]
+  attributeValues ProductAttributeValue[]
+
+  @@unique([organizationId, sku])
+  @@map("products")
+}
+
+model Market {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  code           String
+  name           String
+  locale         String?  @default("en-US")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@map("markets")
+}
+
+model Segment {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  code           String
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@map("segments")
+}
+
+model Plant {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  code           String
+  name           String
+  orgUnitId      String?  @map("org_unit_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orgUnit      OrgUnit?     @relation(fields: [orgUnitId], references: [id])
+
+  @@unique([organizationId, code])
+  @@map("plants")
+}
+
+// ==================== PRODUCT STRUCTURE & ATTRIBUTES ====================
+
+model ProductPart {
+  id           String   @id @default(cuid())
+  productId    String   @map("product_id")
+  partSku      String   @map("part_sku")
+  partName     String   @map("part_name")
+  quantity     Decimal  @db.Decimal(18, 4)
+  uom          String   @default("EA")
+  sequence     Int      @default(0)
+  parentPartId String?  @map("parent_part_id")
+  notes        String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  product         Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  parentPart      ProductPart?         @relation("PartHierarchy", fields: [parentPartId], references: [id], onDelete: SetNull)
+  childParts      ProductPart[]        @relation("PartHierarchy")
+  attributeValues PartAttributeValue[]
+  priceItems      PartPriceItem[]
+
+  @@index([productId])
+  @@index([parentPartId])
+  @@map("product_parts")
+}
+
+model Attribute {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  key            String
+  name           String
+  dataType       String   @default("STRING") @map("data_type") // STRING, NUMBER, DECIMAL, BOOLEAN, DATE
+  unit           String? // e.g., "mm", "kg", "inches"
+  description    String?
+  isRequired     Boolean  @default(false) @map("is_required")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization  Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  productValues ProductAttributeValue[]
+  partValues    PartAttributeValue[]
+
+  @@unique([organizationId, key])
+  @@map("attributes")
+}
+
+model ProductAttributeValue {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  attributeId String   @map("attribute_id")
+  value       String // Stored as string, parsed based on attribute.dataType
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, attributeId])
+  @@index([productId])
+  @@index([attributeId])
+  @@map("product_attribute_values")
+}
+
+model PartAttributeValue {
+  id          String   @id @default(cuid())
+  partId      String   @map("part_id")
+  attributeId String   @map("attribute_id")
+  value       String // Stored as string, parsed based on attribute.dataType
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  part      ProductPart @relation(fields: [partId], references: [id], onDelete: Cascade)
+  attribute Attribute   @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@unique([partId, attributeId])
+  @@index([partId])
+  @@index([attributeId])
+  @@map("part_attribute_values")
+}
+
+// ==================== PRICING ====================
+
+enum PriceLevel {
+  CORPORATE
+  REGIONAL
+  LOCAL
+  PLANT
+
+  @@map("price_level")
+}
+
+model PriceList {
+  id             String     @id @default(cuid())
+  organizationId String     @map("organization_id")
+  name           String
+  level          PriceLevel
+  orgUnitId      String?    @map("org_unit_id")
+  isActive       Boolean    @default(true) @map("is_active")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orgUnit        OrgUnit?        @relation(fields: [orgUnitId], references: [id])
+  priceItems     PriceItem[]
+  partPriceItems PartPriceItem[]
+
+  @@map("price_lists")
+}
+
+model PriceItem {
+  id          String    @id @default(cuid())
+  priceListId String    @map("price_list_id")
+  productId   String    @map("product_id")
+  currency    String    @default("USD")
+  amount      Decimal   @db.Decimal(18, 4)
+  startAt     DateTime? @map("start_at")
+  endAt       DateTime? @map("end_at")
+  conditions  Json? // Attribute-based conditions: { "length": { "min": 100, "max": 200 }, "material": "Steel" }
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, startAt, endAt])
+  @@index([conditions], type: Gin)
+  @@map("price_items")
+}
+
+model PartPriceItem {
+  id          String    @id @default(cuid())
+  priceListId String    @map("price_list_id")
+  partId      String    @map("part_id")
+  currency    String    @default("USD")
+  amount      Decimal   @db.Decimal(18, 4)
+  startAt     DateTime? @map("start_at")
+  endAt       DateTime? @map("end_at")
+  conditions  Json? // Attribute-based conditions: { "length": { "min": 100, "max": 200 }, "material": "Steel" }
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  priceList PriceList   @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  part      ProductPart @relation(fields: [partId], references: [id], onDelete: Cascade)
+
+  @@index([partId, startAt, endAt])
+  @@index([conditions], type: Gin)
+  @@map("part_price_items")
+}
+
+enum CalculationType {
+  ABSOLUTE
+  PCT
+
+  @@map("calculation_type")
+}
+
+model PriceAdder {
+  id             String          @id @default(cuid())
+  organizationId String          @map("organization_id")
+  key            String
+  description    String?
+  calculation    CalculationType
+  value          Decimal         @db.Decimal(18, 4)
+  startAt        DateTime?       @map("start_at")
+  endAt          DateTime?       @map("end_at")
+  conditions     Json?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([conditions], type: Gin)
+  @@map("price_adders")
+}
+
+model Bundle {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  code           String
+  name           String
+  startAt        DateTime? @map("start_at")
+  endAt          DateTime? @map("end_at")
+  rules          Json
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@map("bundles")
+}
+
+// ==================== VERSIONING & RELEASE ====================
+
+model PriceBook {
+  id                String   @id @default(cuid())
+  organizationId    String   @map("organization_id")
+  name              String
+  description       String?
+  lifecycleConfigId String?  @map("lifecycle_config_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lifecycleConfig LifecycleConfig?   @relation(fields: [lifecycleConfigId], references: [id], onDelete: SetNull)
+  versions        PriceBookVersion[]
+
+  @@map("price_books")
+}
+
+enum VersionStatus {
+  DRAFT
+  STAGED
+  RELEASED
+  ROLLED_BACK
+
+  @@map("version_status")
+}
+
+model PriceBookVersion {
+  id                 String        @id @default(cuid())
+  priceBookId        String        @map("price_book_id")
+  version            Int
+  status             VersionStatus @default(DRAFT)
+  currentStageId     String?       @map("current_stage_id")
+  basedOnVersionId   String?       @map("based_on_version_id")
+  needsUpdate        Boolean       @default(false) @map("needs_update")
+  conflictCount      Int           @default(0) @map("conflict_count")
+  createdBy          String        @map("created_by")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  scheduledReleaseAt DateTime?     @map("scheduled_release_at")
+  releasedAt         DateTime?     @map("released_at")
+  notes              String?
+
+  priceBook         PriceBook             @relation(fields: [priceBookId], references: [id], onDelete: Cascade)
+  currentStage      LifecycleStage?       @relation(fields: [currentStageId], references: [id], onDelete: SetNull)
+  basedOnVersion    PriceBookVersion?     @relation("VersionBase", fields: [basedOnVersionId], references: [id], onDelete: SetNull)
+  basedVersions     PriceBookVersion[]    @relation("VersionBase")
+  changes           PriceBookChange[]
+  releases          Release[]
+  approvals         Approval[]
+  approvalSteps     VersionApprovalStep[]
+
+  @@unique([priceBookId, version])
+  @@index([basedOnVersionId])
+  @@map("price_book_versions")
+}
+
+enum ChangeKind {
+  PRICE_ITEM
+  ADDER
+  BUNDLE
+  MARKET
+  SEGMENT
+  PRODUCT
+
+  @@map("change_kind")
+}
+
+enum ChangeType {
+  CREATE
+  UPDATE
+  DELETE
+
+  @@map("change_type")
+}
+
+model PriceBookChange {
+  id         String     @id @default(cuid())
+  versionId  String     @map("version_id")
+  kind       ChangeKind
+  entityId   String     @map("entity_id")
+  changeType ChangeType @map("change_type")
+  before     Json?
+  after      Json?
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  version PriceBookVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([versionId, kind])
+  @@map("price_book_changes")
+}
+
+enum ReleaseStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCESS
+  FAILED
+
+  @@map("release_status")
+}
+
+model Release {
+  id             String        @id @default(cuid())
+  organizationId String        @map("organization_id")
+  versionId      String        @map("version_id")
+  status         ReleaseStatus @default(PENDING)
+  initiatedBy    String        @map("initiated_by")
+  initiatedAt    DateTime      @default(now()) @map("initiated_at")
+  completedAt    DateTime?     @map("completed_at")
+  errorMessage   String?       @map("error_message")
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  version      PriceBookVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("releases")
+}
+
+// ==================== AUDIT & APPROVALS ====================
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  actorId        String   @map("actor_id")
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id")
+  before         Json?
+  after          Json?
+  timestamp      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User         @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, entityType, entityId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+enum ApprovalState {
+  REQUESTED
+  APPROVED
+  REJECTED
+
+  @@map("approval_state")
+}
+
+model Approval {
+  id             String        @id @default(cuid())
+  organizationId String        @map("organization_id")
+  subjectType    String        @map("subject_type")
+  subjectId      String        @map("subject_id")
+  state          ApprovalState @default(REQUESTED)
+  requestedBy    String        @map("requested_by")
+  decidedBy      String?       @map("decided_by")
+  decidedAt      DateTime?     @map("decided_at")
+  comment        String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  version      PriceBookVersion? @relation(fields: [subjectId], references: [id])
+
+  @@index([organizationId, subjectType, subjectId])
+  @@map("approvals")
+}
+
+// ==================== LIFECYCLE & APPROVAL CONFIGURATION ====================
+
+model LifecycleConfig {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  name           String
+  description    String?
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stages        LifecycleStage[]
+  transitions   LifecycleTransition[]
+  approvalSteps ApprovalStep[]
+  priceBooks    PriceBook[]
+
+  @@map("lifecycle_configs")
+}
+
+model LifecycleStage {
+  id                String   @id @default(cuid())
+  lifecycleConfigId String   @map("lifecycle_config_id")
+  name              String
+  key               String // e.g., "DRAFT", "REVIEW", "APPROVAL", "STAGED", "RELEASED"
+  order             Int // Order in the lifecycle (0, 1, 2, ...)
+  description       String?
+  isInitial         Boolean  @default(false) @map("is_initial")
+  isFinal           Boolean  @default(false) @map("is_final")
+  requiresApproval  Boolean  @default(false) @map("requires_approval")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  lifecycleConfig LifecycleConfig       @relation(fields: [lifecycleConfigId], references: [id], onDelete: Cascade)
+  approvalSteps   ApprovalStep[]
+  versions        PriceBookVersion[]
+  transitionsFrom LifecycleTransition[] @relation("FromStage")
+  transitionsTo   LifecycleTransition[] @relation("ToStage")
+
+  @@unique([lifecycleConfigId, key])
+  @@unique([lifecycleConfigId, order])
+  @@index([lifecycleConfigId, order])
+  @@map("lifecycle_stages")
+}
+
+model LifecycleTransition {
+  id                String   @id @default(cuid())
+  lifecycleConfigId String   @map("lifecycle_config_id")
+  fromStageId       String   @map("from_stage_id")
+  toStageId         String   @map("to_stage_id")
+  requiresApproval  Boolean  @default(false) @map("requires_approval")
+  autoTransition    Boolean  @default(false) @map("auto_transition")
+  conditions        Json? // Conditions for transition (e.g., all approvals done)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  lifecycleConfig LifecycleConfig @relation(fields: [lifecycleConfigId], references: [id], onDelete: Cascade)
+  fromStage       LifecycleStage  @relation("FromStage", fields: [fromStageId], references: [id], onDelete: Cascade)
+  toStage         LifecycleStage  @relation("ToStage", fields: [toStageId], references: [id], onDelete: Cascade)
+
+  @@unique([lifecycleConfigId, fromStageId, toStageId])
+  @@map("lifecycle_transitions")
+}
+
+model ApprovalStep {
+  id                 String   @id @default(cuid())
+  lifecycleConfigId  String   @map("lifecycle_config_id")
+  stageId            String   @map("stage_id")
+  name               String
+  order              Int // Order within the stage
+  requiredRoleId     String?  @map("required_role_id")
+  requiredPermission String?  @map("required_permission")
+  minApprovers       Int      @default(1) @map("min_approvers")
+  allowSelfApproval  Boolean  @default(false) @map("allow_self_approval")
+  timeoutHours       Int?     @map("timeout_hours")
+  description        String?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  lifecycleConfig LifecycleConfig       @relation(fields: [lifecycleConfigId], references: [id], onDelete: Cascade)
+  stage           LifecycleStage        @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  requiredRole    Role?                 @relation(fields: [requiredRoleId], references: [id], onDelete: SetNull)
+  versionSteps    VersionApprovalStep[]
+
+  @@unique([lifecycleConfigId, stageId, order])
+  @@index([lifecycleConfigId, stageId])
+  @@map("approval_steps")
+}
+
+model VersionApprovalStep {
+  id             String        @id @default(cuid())
+  versionId      String        @map("version_id")
+  approvalStepId String        @map("approval_step_id")
+  status         ApprovalState @default(REQUESTED)
+  requestedBy    String        @map("requested_by")
+  requestedAt    DateTime      @default(now()) @map("requested_at")
+  completedBy    String?       @map("completed_by")
+  completedAt    DateTime?     @map("completed_at")
+  comment        String?
+
+  version      PriceBookVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  approvalStep ApprovalStep     @relation(fields: [approvalStepId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, approvalStepId])
+  @@index([versionId, status])
+  @@map("version_approval_steps")
+}
+
+// ==================== BACKGROUND JOBS ====================
+
+model Job {
+  id        String   @id @default(cuid())
+  type      String
+  payload   Json
+  status    String   @default("pending")
+  runAt     DateTime @default(now()) @map("run_at")
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, runAt])
+  @@map("jobs")
+}
